@@ -1,5 +1,7 @@
 import React, { useState, useRef } from "react";
-import { Upload, FileText, ArrowRight, Loader2, Sparkles, Check, AlertCircle } from "lucide-react";
+import { Upload, FileText, ArrowRight, Loader2, Sparkles, AlertCircle, Cpu } from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+import { SpotlightCard } from "./ui/spotlight-card";
 
 interface ResumeUploaderProps {
   onAnalysisComplete: (data: any) => void;
@@ -7,7 +9,9 @@ interface ResumeUploaderProps {
   setIsLoading: (val: boolean) => void;
 }
 
+// ... keeping SAMPLE_RESUMES as is ...
 const SAMPLE_RESUMES = [
+
   {
     name: "أحمد الحاشدي - مبرمج واجهات أمامية (خرّيج جديد - صنعاء)",
     title: "مطور واجهات أمامية (Front-End Developer)",
@@ -86,6 +90,7 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
   const [pastedText, setPastedText] = useState<string>("");
   const [targetRole, setTargetRole] = useState<string>("مبرمج ويب متكامل (Full-Stack Developer)");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFileText, setSelectedFileText] = useState<string>("");
   const [uploadProgress, setUploadProgress] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string>("");
   
@@ -95,27 +100,67 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
     e.preventDefault();
   };
 
+  const processSelectedFile = (file: File) => {
+    setErrorMessage("");
+    setSelectedFile(file);
+    setSelectedFileText("");
+
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    const isTxt = file.type === "text/plain" || file.name.toLowerCase().endsWith(".txt") || file.name.toLowerCase().endsWith(".md");
+
+    if (isPdf) {
+      // PDF file to be processed by backend upload-resume API
+      return;
+    } else if (isTxt) {
+      // Plain text file: read locally
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const text = event.target?.result as string;
+        if (text && text.trim().length >= 20) {
+          setSelectedFileText(text.trim());
+        } else {
+          setErrorMessage("الملف النصي المرفوع فارغ أو قصير جداً.");
+        }
+      };
+      reader.onerror = () => {
+        setErrorMessage("فشل قراءة الملف النصي المحلي.");
+      };
+      reader.readAsText(file);
+    } else {
+      // Fallback: try reading as text as well, but check if we should show a warning
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const text = event.target?.result as string;
+        // Check if it's text-like (no weird terminal chars)
+        const isBinary = /[\x00-\x08\x0E-\x1F]/.test(text.slice(0, 1000));
+        if (!isBinary && text.trim().length >= 20) {
+          setSelectedFileText(text.trim());
+        } else {
+          setErrorMessage("نوع ملف غير مدعوم. يرجى رفع ملف PDF أو ملف نصي (TXT) أو كتابة النص يدوياً.");
+          setSelectedFile(null);
+        }
+      };
+      reader.onerror = () => {
+        setErrorMessage("نوع ملف غير مدعوم. يرجى رفع ملف PDF أو ملف نصي (TXT) أو كتابة النص يدوياً.");
+        setSelectedFile(null);
+      };
+      reader.readAsText(file);
+    }
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     if (isLoading) return;
     const file = e.dataTransfer.files[0];
-    if (file && file.type === "application/pdf") {
-      setSelectedFile(file);
-      setErrorMessage("");
-    } else {
-      setErrorMessage("تنبيه: نعتذر، يجب رفع ملف سيرة ذاتية بصيغة PDF فقط.");
+    if (file) {
+      processSelectedFile(file);
     }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.type === "application/pdf") {
-        setSelectedFile(file);
-        setErrorMessage("");
-      } else {
-        setErrorMessage("تنبيه: نعتذر، يجب رفع ملف سيرة ذاتية بصيغة PDF فقط.");
-      }
+      processSelectedFile(file);
     }
   };
 
@@ -124,6 +169,7 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
     setPastedText(sample.text);
     setTargetRole(sample.target);
     setSelectedFile(null);
+    setSelectedFileText("");
     setErrorMessage("");
   };
 
@@ -142,6 +188,14 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
         })
       });
 
+      if (!response.ok) {
+        throw new Error(`مشكلة في الاتصال بخادم الذكاء الاصطناعي: كود الحالة ${response.status}`);
+      }
+      const contentType = response.headers.get("content-type");
+      if (!contentType || !contentType.includes("application/json")) {
+        throw new Error("البيانات المستلمة من الذكاء الاصطناعي ليست بصيغة JSON صالحة.");
+      }
+
       const resData = await response.json();
       if (resData.success) {
         onAnalysisComplete({ ...resData.data, rawText: textToAnalyze });
@@ -150,7 +204,7 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
       }
     } catch (err: any) {
       console.error(err);
-      setErrorMessage("تعذر الاتصال بالخادم. يرجى مراجعة لوحة التشغيل والتأكد من تفعيل السيرفر الذكي.");
+      setErrorMessage(err.message || "تعذر الاتصال بالخادم. يرجى مراجعة لوحة التشغيل والتأكد من تفعيل السيرفر الذكي.");
     } finally {
       setIsLoading(false);
       setUploadProgress("");
@@ -166,7 +220,13 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
       triggerAnalyze(pastedText);
     } else {
       if (!selectedFile) {
-        setErrorMessage("الرجاء اختيار ملف PDF أولاً، أو التبديل لوضع اللصق السريع.");
+        setErrorMessage("الرجاء اختيار ملف PDF أو ملف نصي (TXT) أولاً، أو التبديل لوضع اللصق السريع.");
+        return;
+      }
+
+      // If text extracted/loaded locally (for TXT files)
+      if (selectedFileText) {
+        triggerAnalyze(selectedFileText);
         return;
       }
 
@@ -183,6 +243,14 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
           method: "POST",
           body: formData
         });
+
+        if (!uploadRes.ok) {
+          throw new Error(`فشل رفع السيرة الذاتية: كود الحالة ${uploadRes.status}`);
+        }
+        const contentTp = uploadRes.headers.get("content-type");
+        if (!contentTp || !contentTp.includes("application/json")) {
+          throw new Error("الرد من خادم الرفع ليس بصيغة JSON صالحة.");
+        }
 
         const uploadData = await uploadRes.json();
         if (!uploadData.success) {
@@ -202,183 +270,244 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden glow-card">
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 px-6 sm:px-8 py-6 text-white flex justify-between items-center flex-wrap gap-4 relative overflow-hidden">
-        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 mix-blend-overlay"></div>
-        <div className="relative z-10">
-          <h2 className="text-xl sm:text-2xl font-black flex items-center gap-2.5 tracking-tight drop-shadow-md">
-            <Sparkles className="text-indigo-400 h-6 w-6 animate-pulse" />
+    <motion.div 
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5 }}
+      className="bg-white rounded-3xl border border-slate-200 shadow-[0_0_40px_rgba(99,102,241,0.05)] overflow-hidden"
+    >
+      <div className="bg-gradient-to-r from-white via-indigo-50 to-white px-6 sm:px-8 py-8 text-slate-900 flex justify-between items-center flex-wrap gap-4 relative overflow-hidden border-b border-slate-200">
+        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-5 mix-blend-overlay"></div>
+        <div className="absolute inset-0 bg-gradient-to-t from-white to-transparent"></div>
+        <motion.div 
+          initial={{ x: -20, opacity: 0 }}
+          animate={{ x: 0, opacity: 1 }}
+          transition={{ duration: 0.5, delay: 0.2 }}
+          className="relative z-10"
+        >
+          <h2 className="text-xl sm:text-2xl font-black flex items-center gap-2.5 tracking-tight drop-shadow-sm text-slate-900">
+            <Sparkles className="text-indigo-600 h-6 w-6 animate-pulse" />
             تحليل السيرة الذاتية ورسم المستقبل المهني
           </h2>
-          <p className="text-indigo-200/80 text-[11px] sm:text-xs mt-1.5 font-medium tracking-wide">
-            حلّل نقاط قوتك طِبقاً لمتطلبات قطاع التقنية والأعمال في الجمهورية اليمنية
+          <p className="text-indigo-600/80 text-[11px] sm:text-xs mt-2 font-medium tracking-wide">
+            قيّم نقاط قوتك بالذكاء الاصطناعي طبقا لاحتياجات السوق اليمني
           </p>
-        </div>
-        <div className="flex gap-2 relative z-10 p-1 bg-slate-800/50 rounded-xl backdrop-blur-sm border border-slate-700/50">
+        </motion.div>
+        
+        <div className="flex gap-2 relative z-10 p-1.5 bg-white rounded-xl border border-slate-200 shadow-sm">
           <button
             onClick={() => setUseTextMode(false)}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-              !useTextMode ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20" : "text-slate-400 hover:text-white hover:bg-slate-700/50"
+            className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all relative ${
+              !useTextMode ? "text-white shadow-md" : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            ملف PDF
+            {!useTextMode && (
+               <motion.div layoutId="activeTabMode" className="absolute inset-0 bg-indigo-600 rounded-lg z-0" />
+            )}
+            <span className="relative z-10">ملف سيرة ذاتية (PDF / TXT)</span>
           </button>
           <button
             onClick={() => setUseTextMode(true)}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-              useTextMode ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20" : "text-slate-400 hover:text-white hover:bg-slate-700/50"
+            className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all relative ${
+              useTextMode ? "text-white shadow-md" : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            لصق أو كتابة نص
+            {useTextMode && (
+               <motion.div layoutId="activeTabMode" className="absolute inset-0 bg-indigo-600 rounded-lg shadow-[0_0_15px_rgba(79,70,229,0.4)] z-0" />
+            )}
+            <span className="relative z-10">لصق أو كتابة نص</span>
           </button>
         </div>
       </div>
 
-      <div className="p-6 sm:p-8 space-y-8">
-        {/* Error Notification */}
-        {errorMessage && (
-          <div className="bg-amber-50 border-r-4 border-amber-500 p-4 rounded-xl flex gap-3 text-amber-900 text-sm">
-            <AlertCircle className="text-amber-600 h-5 w-5 shrink-0" />
-            <div>
-              <p className="font-bold">تنبيه فني</p>
-              <p className="mt-0.5 text-xs text-amber-800">{errorMessage}</p>
-            </div>
-          </div>
-        )}
+      <div className="p-6 sm:p-8 space-y-8 relative">
+        
+        <AnimatePresence>
+          {errorMessage && (
+            <motion.div 
+               initial={{ opacity: 0, height: 0 }}
+               animate={{ opacity: 1, height: 'auto' }}
+               exit={{ opacity: 0, height: 0 }}
+               className="bg-red-500/10 border-r-4 border-red-500 p-4 rounded-xl flex gap-3 text-red-200 text-sm overflow-hidden"
+            >
+              <AlertCircle className="text-red-500 h-5 w-5 shrink-0" />
+              <div>
+                <p className="font-bold text-red-400">تنبيه فني</p>
+                <p className="mt-0.5 text-xs text-red-300">{errorMessage}</p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Target role and guidance options */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-10">
+          <SpotlightCard className="p-5 bg-slate-100 border-slate-200" spotlightColor="rgba(99,102,241,0.1)">
+            <label className="block text-sm font-semibold text-slate-700 mb-2">
               🚀 حدد المجال أو الوظيفة المستهدفة:
             </label>
-            <select
-              value={targetRole}
-              onChange={(e) => setTargetRole(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:border-indigo-500"
-            >
-              <option value="مبرمج ويب متكامل (Full-Stack Developer)">مبرمج ويب متكامل (Full-Stack Developer)</option>
-              <option value="مهندس شبكات وأمن معلومات (Network & Security Engineer)">مهندس شبكات وأمن معلومات (Network & Security Engineer)</option>
-              <option value="محلل بيانات ومسؤول نظم معلومات (Data Analyst / MIS)">محلل بيانات ومسؤول نظم معلومات (Data Analyst / MIS)</option>
-              <option value="مطور تطبيقات موبايل (Mobile App Developer)">مطور تطبيقات موبايل (Mobile App Developer)</option>
-              <option value="إداري ومساعد تقني ونظم معلومات (IT Support / Management)">إداري ومساعد تقني ونظم معلومات (IT Support / Admin)</option>
-            </select>
-          </div>
+            <div className="relative">
+              <select
+                value={targetRole}
+                onChange={(e) => setTargetRole(e.target.value)}
+                className="w-full bg-white/80 border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium text-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all appearance-none"
+              >
+                <option value="مبرمج ويب متكامل (Full-Stack Developer)">مبرمج ويب متكامل (Full-Stack Developer)</option>
+                <option value="مهندس شبكات وأمن معلومات (Network & Security Engineer)">مهندس شبكات وأمن معلومات (Network & Security Engineer)</option>
+                <option value="محلل بيانات ومسؤول نظم معلومات (Data Analyst / MIS)">محلل بيانات ومسؤول نظم معلومات (Data Analyst / MIS)</option>
+                <option value="مطور تطبيقات موبايل (Mobile App Developer)">مطور تطبيقات موبايل (Mobile App Developer)</option>
+                <option value="إداري ومساعد تقني ونظم معلومات (IT Support / Management)">إداري ومساعد تقني ونظم معلومات (IT Support / Admin)</option>
+              </select>
+              <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-900/50">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+              </div>
+            </div>
+          </SpotlightCard>
 
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-              💡 نماذج سير ذاتية لاختبار قوة النظام (تجارب حية للتعلم):
+          <SpotlightCard className="p-5 bg-slate-100 border-slate-200" spotlightColor="rgba(16,185,129,0.1)">
+            <label className="block text-sm font-semibold text-slate-700 mb-2 mt-[2px]">
+              💡 نماذج سير ذاتية جاهزة (تجارب حية للتعلم):
             </label>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-2">
               {SAMPLE_RESUMES.map((sample, idx) => (
                 <button
                   key={idx}
                   onClick={() => handleSelectSample(sample)}
                   type="button"
-                  className="w-full text-right bg-slate-50 hover:bg-indigo-50/40 border border-slate-150 rounded-lg py-1.5 px-2.5 text-xs font-semibold text-slate-700 hover:text-indigo-800 flex items-center justify-between transition"
+                  className="w-full text-right bg-slate-100 hover:bg-slate-100 border border-slate-200 rounded-lg py-2 px-3 text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-between transition group"
                 >
                   <span className="truncate">{sample.name}</span>
-                  <ArrowRight className="h-3 w-3 text-slate-400 font-bold shrink-0" />
+                  <ArrowRight className="h-3 w-3 text-slate-500 font-bold shrink-0 group-hover:-translate-x-1 transition-transform" />
                 </button>
               ))}
             </div>
-          </div>
+          </SpotlightCard>
         </div>
 
         {/* Dynamic Zone: PDF Upload or Text Pasting */}
-        {!useTextMode ? (
-          <div
-            onDragOver={handleDragOver}
-            onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            className="border-2 border-dashed border-slate-200 hover:border-indigo-400 rounded-3xl p-8 text-center cursor-pointer transition-all bg-slate-50/50 hover:bg-indigo-50/40 flex flex-col items-center justify-center min-h-[220px] shadow-sm relative overflow-hidden group"
-          >
-            <div className="absolute inset-0 bg-gradient-to-b from-transparent to-indigo-50/30 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              accept=".pdf"
-              className="hidden"
-            />
-            {selectedFile ? (
-              <div className="space-y-3 relative z-10 flex flex-col items-center">
-                <div className="bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-md shadow-indigo-200 text-white rounded-2xl p-4 inline-block mb-1 transform group-hover:scale-105 transition-transform">
-                  <FileText className="h-8 w-8 stroke-[1.5]" />
+        <AnimatePresence mode="wait">
+          {!useTextMode ? (
+            <motion.div
+              key="pdf-upload"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.3 }}
+              onDragOver={handleDragOver}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className="border border-dashed border-indigo-500/30 hover:border-indigo-400 rounded-3xl p-8 text-center cursor-pointer transition-all bg-slate-50 flex flex-col items-center justify-center min-h-[240px] relative overflow-hidden group hover:shadow-[0_0_30px_rgba(99,102,241,0.1)]"
+            >
+              <div className="absolute inset-0 bg-gradient-to-b from-transparent to-indigo-900/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileChange}
+                accept=".pdf,.txt,.md"
+                className="hidden"
+              />
+              {selectedFile ? (
+                <motion.div 
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="space-y-4 relative z-10 flex flex-col items-center"
+                >
+                  <div className="w-16 h-16 bg-gradient-to-br from-indigo-500/20 to-indigo-600/20 shadow-md border border-indigo-500/30 text-indigo-600 rounded-2xl p-4 inline-flex items-center justify-center mb-1 transform group-hover:scale-105 transition-transform relative">
+                    <div className="absolute inset-0 rounded-2xl border border-indigo-400/50 animate-ping opacity-20"></div>
+                    <FileText className="h-8 w-8 stroke-[1.5]" />
+                  </div>
+                  <p className="text-sm font-black text-slate-900 truncate max-w-sm tracking-tight text-center">
+                    {selectedFile.name}
+                  </p>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#10b981] bg-[#10b981]/10 px-3 py-1.5 rounded-md border border-[#10b981]/20">
+                    تم الرفع بانتظار التحليل
+                  </span>
+                  <p className="text-[11px] text-slate-500 mt-2 font-medium">
+                    الحجم: {selectedFile.size > 1024 * 1024 ? `${(selectedFile.size / (1024 * 1024)).toFixed(1)} ميجابايت` : `${(selectedFile.size / 1024).toFixed(1)} كيلوبايت`} - انقر أو اسحب مجدداً للتعديل
+                  </p>
+                </motion.div>
+              ) : (
+                <div className="space-y-4 relative z-10 flex flex-col items-center">
+                  <div className="w-16 h-16 bg-slate-100 border border-slate-200 text-slate-600 rounded-2xl flex items-center justify-center mb-1 group-hover:bg-indigo-500/10 group-hover:text-indigo-600 group-hover:border-indigo-500/30 transition-colors">
+                    <Upload className="h-8 w-8 stroke-[1.5]" />
+                  </div>
+                  <p className="text-sm font-black text-slate-900 tracking-tight">
+                    اسحب وأسقط ملف الـ PDF أو ملف نصي (TXT) هنا، أو انقر للتصفح المحلي
+                  </p>
+                  <p className="text-[11px] text-slate-500 font-medium max-w-sm mx-auto">
+                    يدعم التقرير استخراج النصوص تلقائياً من ملفات الـ PDF أو قراءة ملفات النصوص (TXT) محلياً لإجراء التقييم المباشر.
+                  </p>
                 </div>
-                <p className="text-sm font-black text-slate-800 truncate max-w-sm tracking-tight">
-                  {selectedFile.name}
-                </p>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-400 bg-indigo-50 px-2 py-1 rounded-md border border-indigo-100/50">
-                  تم الرفع بانتظار التحليل
-                </span>
-                <p className="text-[11px] text-slate-400 mt-2 font-medium">
-                  الحجم: {(selectedFile.size / 1024).toFixed(1)} كيلوبايت - انقر أو اسحب لتعديل الملف
-                </p>
+              )}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="text-paste"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.3 }}
+              className="space-y-2 relative"
+            >
+              <label className="block text-sm font-semibold text-slate-700">
+                ✍️ الصق أو اكتب تفاصيل سيرتك الذاتية (خبراتك، مؤهلاتك، ومهاراتك):
+              </label>
+              <div className="relative">
+                <textarea
+                  value={pastedText}
+                  onChange={(e) => setPastedText(e.target.value)}
+                  placeholder="اكتب هنا، مثلاً:
+  - الاسم والموقع
+  - الملخص المهني أو الأكاديمي
+  - الخبرة العملية أو التدريب
+  - المهارات التقنية ميكروتك، سيسكو، تطوير ويب..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-3xl p-6 text-sm text-slate-700 min-h-[240px] h-[280px] focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/50 font-sans leading-relaxed transition-all resize-y shadow-inner"
+                />
               </div>
-            ) : (
-              <div className="space-y-3 relative z-10 flex flex-col items-center">
-                <div className="bg-white border border-slate-200 text-slate-500 shadow-sm rounded-2xl p-4 inline-block mb-1 group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-colors">
-                  <Upload className="h-8 w-8 stroke-[1.5]" />
-                </div>
-                <p className="text-sm font-black text-slate-800 tracking-tight">
-                  اسحب وأسقط ملف الـ PDF هنا، أو انقر للتصفح المحلي
-                </p>
-                <p className="text-[11px] text-slate-500 font-medium">
-                  يدعم التقرير استخراج النصوص تلقائياً من ملفات الـ PDF حتى حجم 5 ميجابايت
-                </p>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <label className="block text-sm font-semibold text-slate-700">
-              ✍️ الصق أو اكتب تفاصيل سيرتك الذاتية (خبراتك، مؤهلاتك، ومهاراتك):
-            </label>
-            <textarea
-              value={pastedText}
-              onChange={(e) => setPastedText(e.target.value)}
-              placeholder="اكتب هنا، مثلاً:
-- الاسم والموقع
-- الملخص المهني أو الأكاديمي
-- الخبرة العملية أو التدريب
-- المهارات التقنية ميكروتك، سيسكو، تطوير ويب..."
-              className="w-full bg-white border border-slate-200 shadow-inner rounded-3xl p-5 text-sm text-slate-800 min-h-[220px] h-[260px] focus:outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50 font-sans leading-relaxed transition-all resize-y"
-            />
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Submit & Progress Control */}
-        <div className="pt-4 flex justify-center">
-          <button
+        <div className="pt-6 flex flex-col items-center max-w-md mx-auto relative z-10">
+          <motion.button
+            whileHover={!isLoading ? { scale: 1.02 } : {}}
+            whileTap={!isLoading ? { scale: 0.98 } : {}}
             onClick={handleUploadAndAnalyze}
             disabled={isLoading}
-            className="w-full sm:w-auto min-w-[280px] btn-elegant text-white font-bold py-3.5 px-8 rounded-xl transition-all flex items-center justify-center gap-2.5 shadow-lg disabled:opacity-60 disabled:cursor-not-allowed group relative overflow-hidden"
+            className="w-full relative group"
           >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-5 w-5 animate-spin relative z-10" />
-                <span className="relative z-10 tracking-wide">جاري معالجة البيانات...</span>
-              </>
-            ) : (
-              <>
-                <div className="absolute inset-0 bg-white/20 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] skew-x-12"></div>
-                <Sparkles className="h-5 w-5 relative z-10 drop-shadow-sm" />
-                <span className="relative z-10 tracking-wide">التحليل الفوري وحساب المطابقة ✨</span>
-              </>
+            <div className="absolute -inset-0.5 bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-xl blur opacity-30 group-hover:opacity-60 transition duration-500"></div>
+            <div className="relative w-full bg-slate-50 border border-slate-200 hover:bg-[#121212] text-slate-900 font-bold py-4 px-8 rounded-xl transition-all flex items-center justify-center gap-3 overflow-hidden">
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+                  <span className="tracking-wide text-slate-200">جاري معالجة البيانات بواسطة AI...</span>
+                </>
+              ) : (
+                <>
+                  <Cpu className="h-5 w-5 text-indigo-600 group-hover:rotate-12 transition-transform" />
+                  <span className="tracking-wide uppercase">تحليل السيرة الذاتية الآن ✨</span>
+                </>
+              )}
+            </div>
+          </motion.button>
+          
+          <AnimatePresence>
+            {isLoading && uploadProgress && (
+              <motion.div 
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="mt-4 text-center bg-indigo-500/10 py-2 px-4 rounded-full border border-indigo-500/20 w-fit"
+              >
+                <p className="text-xs font-semibold text-indigo-700 animate-pulse">
+                  {uploadProgress}
+                </p>
+              </motion.div>
             )}
-          </button>
+          </AnimatePresence>
         </div>
-
-        {/* Wait / Upload feedback ticker */}
-        {isLoading && uploadProgress && (
-          <div className="text-center bg-indigo-50/40 p-3 rounded-xl border border-indigo-100">
-            <p className="text-xs font-semibold text-indigo-900 animate-pulse">
-              {uploadProgress}
-            </p>
-          </div>
-        )}
       </div>
-    </div>
+    </motion.div>
   );
 }

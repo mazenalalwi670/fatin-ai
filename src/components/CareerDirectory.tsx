@@ -4,7 +4,7 @@ import { BookOpen, AlertTriangle, CloudOff, Globe, Users, HeartHandshake } from 
 export default function CareerDirectory() {
   const ADVICES = [
     {
-      icon: <CloudOff className="h-5 w-5 text-amber-500 shrink-0" />,
+      icon: <CloudOff className="h-5 w-5 text-amber-600 shrink-0" />,
       title: "إستراتيجيات التعامل مع ضعف شبكات الموبايل والإنترنت",
       desc: "استخدم تطبيقات مثل (Kiwi Browser) لدعم إضافات موزيلا أو برمجيات مخصصة، وقم بتحميل مستندات البرمجة بالكامل عبر تطبيق (DevDocs.io) لتصفحها بدون إنترنت أثناء انقطاع التغطية."
     },
@@ -14,12 +14,12 @@ export default function CareerDirectory() {
       desc: "استفد من خدمات التدريب المجاني لدى (معهد الاتصالات العام - غرس) و (أكاديمية تكامل) و معاهد التدريب في المكلا وعدن وصنعاء التي توفر معامل حاسوبية موصلة بالكهرباء والإنترنت للمشاريع الصعبة."
     },
     {
-      icon: <Users className="h-5 w-5 text-indigo-500 shrink-0" />,
+      icon: <Users className="h-5 w-5 text-indigo-600 shrink-0" />,
       title: "بناء شبكة علاقات محلية والعمل الحر (Freelancing)",
       desc: "انضم إلى مجتمعات المبرمجين اليمنيين على تليجرام وفيس بوك، وشارك في الهاكاثونات المحلية مثل مسابقة (رواد التكنولوجيا). ركز في المنصات المستقلة على الخدمات التي لا تتطلب أحجام رفع هائلة لضمان تسليم أعمالك."
     },
     {
-      icon: <HeartHandshake className="h-5 w-5 text-emerald-500 shrink-0" />,
+      icon: <HeartHandshake className="h-5 w-5 text-emerald-600 shrink-0" />,
       title: "التركيز على المهارات سريعة التوظيف محلياً",
       desc: "سوق العمل اليمني يبحث بكثافة عن مبرمجي تطبيقات الويب (بمخدمات سريعة وقليلة الموارد كـ Node.js)، بالإضافة إلى فنيي الشبكات وصيانة ميكروتك وسيسكو للأعمال الميدانية لشبكات الحارات."
     }
@@ -40,7 +40,7 @@ export default function CareerDirectory() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {ADVICES.map((advice, idx) => (
           <div key={idx} className="bg-white hover:bg-indigo-50/40 p-4 rounded-xl border border-slate-200 flex gap-3 transition shadow-xs">
-            <div className="bg-slate-50 border border-slate-200/50 rounded-lg p-2 h-fit">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 h-fit">
               {advice.icon}
             </div>
             <div>
@@ -56,7 +56,7 @@ export default function CareerDirectory() {
       </div>
 
       <div className="bg-amber-50/50 border border-amber-150 rounded-xl p-4 mt-6 flex gap-3 items-center shadow-xs">
-        <AlertTriangle className="text-amber-500 h-6 w-6 shrink-0" />
+        <AlertTriangle className="text-amber-600 h-6 w-6 shrink-0" />
         <p className="text-xs text-amber-900 leading-relaxed font-semibold">
           نصيحة معمارية: صمم مشاريعك دائماً لتكون متجاوبة مع الهواتف أولاً (Mobile-first)، نظراً لاعتماد 82% من متصفحي الإنترنت في اليمن على هواتف الأندرويد المحمولة لخدمة تصفح المواقع.
         </p>

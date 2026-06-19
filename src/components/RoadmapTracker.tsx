@@ -44,7 +44,7 @@ export default function RoadmapTracker({ steps: initialSteps, targetCareer }: Ro
         <div className="text-left">
           <div className="text-2xl font-black text-indigo-600 flex items-center justify-end gap-1.5">
             <span>{progressPercent}%</span>
-            <Trophy className="h-5 w-5 text-amber-500 shrink-0" />
+            <Trophy className="h-5 w-5 text-amber-600 shrink-0" />
           </div>
           <p className="text-[11px] font-semibold text-slate-500">معدل جاهزية الانطلاق للعمل</p>
         </div>
@@ -65,7 +65,7 @@ export default function RoadmapTracker({ steps: initialSteps, targetCareer }: Ro
         <div className="mt-3 text-center">
           {progressPercent === 0 && (
             <p className="text-xs font-semibold text-slate-500 flex justify-center items-center gap-1">
-              <Lightbulb className="h-3.5 w-3.5 text-amber-500 animate-bounce" />
+              <Lightbulb className="h-3.5 w-3.5 text-amber-600 animate-bounce" />
               <span>خطوة الألف ميل تبدأ بنقرة واحدة! اضغط على الصناديق لتحديث إنجازاتك.</span>
             </p>
           )}
@@ -93,13 +93,13 @@ export default function RoadmapTracker({ steps: initialSteps, targetCareer }: Ro
               className="absolute -right-[15px] top-0.5 focus:outline-none transition group shrink-0"
             >
               {step.is_completed ? (
-                <div className="bg-emerald-500 text-white border border-emerald-600 rounded-full p-0.5 transition scale-110">
+                <div className="bg-emerald-500 text-slate-900 border border-emerald-600 rounded-full p-0.5 transition scale-110">
                   <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
               ) : (
-                <div className="bg-white border-2 border-slate-300 text-slate-400 font-bold rounded-full w-5 h-5 flex items-center justify-center text-[10px] group-hover:border-indigo-600 group-hover:text-indigo-600">
+                <div className="bg-white border-2 border-slate-300 text-slate-600 font-bold rounded-full w-5 h-5 flex items-center justify-center text-[10px] group-hover:border-indigo-600 group-hover:text-indigo-600">
                   {index + 1}
                 </div>
               )}
@@ -108,7 +108,7 @@ export default function RoadmapTracker({ steps: initialSteps, targetCareer }: Ro
             {/* Step Body */}
             <div className={`p-4 rounded-xl border transition ${
               step.is_completed 
-                ? "bg-slate-50/50 border-slate-200/60 opacity-80" 
+                ? "bg-slate-50/50 border-slate-200 opacity-80" 
                 : "bg-white border-slate-150 hover:border-slate-200 shadow-xs"
             }`}>
               <div className="flex justify-between items-start gap-4">

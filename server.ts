@@ -19,12 +19,13 @@ const PORT = 3000;
 const dbFilePath = path.join(process.cwd(), "data", "db.json");
 
 // Middleware
-app.use(express.json());
+app.use(express.json({ limit: "150mb" }));
+app.use(express.urlencoded({ limit: "150mb", extended: true }));
 
 // Set up file uploads
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB ceiling
+  limits: { fileSize: 150 * 1024 * 1024 }, // 150 MB ceiling
 });
 
 // Helper: load database helper
@@ -133,45 +134,73 @@ app.get("/api/companies", (req, res) => {
 
 // 2. Add New Custom Yemeni Company (For Employers)
 app.post("/api/companies", (req, res) => {
-  const { name, industry, location, description, required_skills } = req.body;
-  if (!name || !industry || !location) {
-    return res.status(400).json({ success: false, message: "الرجاء إدخال اسم الشركة والمجال والمقر بالتفصيل." });
+  try {
+    const { name, industry, location, description, required_skills } = req.body || {};
+    if (!name || !industry || !location) {
+      return res.status(400).json({ success: false, message: "الرجاء إدخال اسم الشركة والمجال والمقر بالتفصيل." });
+    }
+
+    const db = loadDb();
+    const newCompany = {
+      id: `company-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      name,
+      industry,
+      location,
+      description: description || "",
+      is_verified: false, // Wait verification
+      required_skills: Array.isArray(required_skills) ? required_skills : []
+    };
+
+    db.companies.push(newCompany);
+    saveDb(db);
+
+    res.json({ success: true, message: "تم تسجيل الشركة اليمنية بنجاح!", data: newCompany });
+  } catch (error: any) {
+    console.error("Error creating company:", error);
+    res.status(500).json({ success: false, message: "فشل حفظ الشركة. تفاصيل الداعمة: " + error.message });
   }
-
-  const db = loadDb();
-  const newCompany = {
-    id: `company-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-    name,
-    industry,
-    location,
-    description: description || "",
-    is_verified: false, // Wait verification
-    required_skills: Array.isArray(required_skills) ? required_skills : []
-  };
-
-  db.companies.push(newCompany);
-  saveDb(db);
-
-  res.json({ success: true, message: "تم تسجيل الشركة اليمنية بنجاح!", data: newCompany });
 });
 
-// 3. Extract Text from PDF Upload
+// 3. Extract Text from PDF/TXT Upload
 app.post("/api/upload-resume", upload.single("resume"), async (req: express.Request & { file?: any }, res) => {
   if (!req.file) {
-    return res.status(400).json({ success: false, message: "الرجاء رفع ملف السيرة الذاتية بصيغة PDF." });
+    return res.status(400).json({ success: false, message: "الرجاء رفع ملف السيرة الذاتية (بصيغة PDF أو TXT)." });
   }
 
   try {
     const fileBuffer = req.file.buffer;
-    
-    // Parse PDF bytes
-    const pdfData = await pdfParse(fileBuffer);
-    const rawText = pdfData.text || "";
+    let rawText = "";
+
+    const isTxt = req.file.mimetype === "text/plain" || 
+                  req.file.originalname.toLowerCase().endsWith(".txt") || 
+                  req.file.originalname.toLowerCase().endsWith(".md") ||
+                  req.file.originalname.toLowerCase().endsWith(".json");
+
+    if (isTxt) {
+      console.log("Parsing as text file...");
+      rawText = fileBuffer.toString("utf-8");
+    } else {
+      console.log("Parsing as PDF file...");
+      try {
+        const pdfData = await pdfParse(fileBuffer);
+        rawText = pdfData.text || "";
+      } catch (pdfError: any) {
+        console.warn("pdf-parse failed, attempting UTF-8 text recovery fallback:", pdfError);
+        // Fallback: try decoding as plain text if it lacks binary headers
+        const textAttempt = fileBuffer.toString("utf-8");
+        const isBinary = /[\x00-\x08\x0E-\x1F]/.test(textAttempt.slice(0, 1000));
+        if (!isBinary && textAttempt.trim().length > 10) {
+          rawText = textAttempt;
+        } else {
+          throw new Error("تنسيق الملف غير مدعوم أو أن ملف الـ PDF ممسوح كصورة ممسوحة ضوئياً. يرجى رفع ملف يحتوي على نصوص قابلة للقراءة أو ملف نصي (TXT).");
+        }
+      }
+    }
 
     if (!rawText.trim()) {
       return res.status(400).json({ 
         success: false, 
-        message: "تم رفع الملف ولكن تعذر استخراج النص. قد يكون ملف الـ PDF ممسوحاً ضوئياً (صورة) أو غير صالح." 
+        message: "تم رفع الملف ولكن تعذر استخراج النص. قد يكون الملف ممسوحاً ضوئياً (صورة) أو غير صالح." 
       });
     }
 
@@ -182,7 +211,7 @@ app.post("/api/upload-resume", upload.single("resume"), async (req: express.Requ
       rawText: rawText.trim() 
     });
   } catch (error: any) {
-    console.error("Error parsing resume PDF:", error);
+    console.error("Error parsing resume file:", error);
     res.status(500).json({ 
       success: false, 
       message: "فشل استخراج النص من ملف السيرة الذاتية. تفاصيل: " + error.message 
@@ -192,20 +221,19 @@ app.post("/api/upload-resume", upload.single("resume"), async (req: express.Requ
 
 // 4. Perform AI Analysis & Learning Roadmap using Gemini Server-Side
 app.post("/api/analyze-resume", async (req, res) => {
-  const { rawText, targetRole } = req.body;
-  if (!rawText || rawText.trim().length < 20) {
-    return res.status(400).json({ success: false, message: "الرجاء إدخال نص سيرة ذاتية كافٍ للتحليل." });
-  }
-
-  const ai = getGeminiClient();
-  if (!ai) {
-    return res.status(500).json({ 
-      success: false, 
-      message: "مفتاح API للذكاء الاصطناعي (GEMINI_API_KEY) غير متاح حالياً. يرجى تهيئته في لوحة الإعدادات أو المحفظة." 
-    });
-  }
-
   try {
+    const { rawText, targetRole } = req.body || {};
+    if (!rawText || rawText.trim().length < 20) {
+      return res.status(400).json({ success: false, message: "الرجاء إدخال نص سيرة ذاتية كافٍ للتحليل." });
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(500).json({ 
+        success: false, 
+        message: "مفتاح API للذكاء الاصطناعي (GEMINI_API_KEY) غير متاح حالياً. يرجى تهيئته في لوحة الإعدادات أو المحفظة." 
+      });
+    }
     const systemPrompt = `أنت خبير التوجيه الأكاديمي والمهني الرائد في اليمن ومستشار الموارد البشرية لسوق العمل اليمني المحلي والقطاعات الاقتصادية الكبرى والمنظمات النشطة فيه.
 مهمتك هي تحليل السير الذاتية باللغة العربية أو الإنجليزية بدقة فائقة، وتحديد المهارات، ثم صياغة خارطة طريق تعليمية مخصصة وعملية تتناسب مع تحديات البنية التحتية في اليمن (سرعة الإنترنت، التغذية الكهربائية، أهمية التعلم والتحصيل الذاتي عبر الأجهزة المحمولة).`;
 
@@ -497,59 +525,64 @@ app.get("/api/jobs", (req, res) => {
 
 // Post a new job posting with practical scenario problem (For Multi-tenant Employers)
 app.post("/api/jobs", (req, res) => {
-  const { company_id, title, description, requirements_json, scenario_problem, scenario_key_points, education_weight, experience_weight } = req.body;
-  
-  if (!company_id || !title || !description || !scenario_problem || !scenario_key_points) {
-    return res.status(400).json({ success: false, message: "يرجى توفير حقول صاحب العمل، العنوان، الوصف، مشكلة السيناريو، ونقاط الحل الأساسية للتمكن من فحص جدارة المتقدمين." });
+  try {
+    const { company_id, title, description, requirements_json, scenario_problem, scenario_key_points, education_weight, experience_weight } = req.body || {};
+    
+    if (!company_id || !title || !description || !scenario_problem || !scenario_key_points) {
+      return res.status(400).json({ success: false, message: "يرجى توفير حقول صاحب العمل، العنوان، الوصف، مشكلة السيناريو، ونقاط الحل الأساسية للتمكن من فحص جدارة المتقدمين." });
+    }
+
+    const db = loadDb();
+    
+    // Find company
+    const company = db.companies.find((c: any) => c.id === company_id);
+    const company_name = company ? company.name : "شركة محلية مسجلة";
+
+    const newJob = {
+      id: `job-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      company_id,
+      company_name,
+      title,
+      description,
+      requirements_json: Array.isArray(requirements_json) ? requirements_json : [],
+      scenario_problem,
+      scenario_key_points: Array.isArray(scenario_key_points) 
+        ? scenario_key_points 
+        : typeof scenario_key_points === "string" 
+          ? scenario_key_points.split(",").map((s: string) => s.trim()).filter(Boolean)
+          : [],
+      education_weight: Number(education_weight) || 20,
+      experience_weight: Number(experience_weight) || 80,
+      created_at: new Date().toISOString()
+    };
+
+    db.jobs.push(newJob);
+    saveDb(db);
+
+    res.json({ success: true, message: "تم نشر الوظيفة والسيناريو العملي بنجاح في المنصة الوطنية السحابية!", data: newJob });
+  } catch (error: any) {
+    console.error("Error creating job:", error);
+    res.status(500).json({ success: false, message: "فشل نشر الوظيفة. تفاصيل: " + error.message });
   }
-
-  const db = loadDb();
-  
-  // Find company
-  const company = db.companies.find((c: any) => c.id === company_id);
-  const company_name = company ? company.name : "شركة محلية مسجلة";
-
-  const newJob = {
-    id: `job-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-    company_id,
-    company_name,
-    title,
-    description,
-    requirements_json: Array.isArray(requirements_json) ? requirements_json : [],
-    scenario_problem,
-    scenario_key_points: Array.isArray(scenario_key_points) 
-      ? scenario_key_points 
-      : typeof scenario_key_points === "string" 
-        ? scenario_key_points.split(",").map((s: string) => s.trim()).filter(Boolean)
-        : [],
-    education_weight: Number(education_weight) || 20,
-    experience_weight: Number(experience_weight) || 80,
-    created_at: new Date().toISOString()
-  };
-
-  db.jobs.push(newJob);
-  saveDb(db);
-
-  res.json({ success: true, message: "تم نشر الوظيفة والسيناريو العملي بنجاح في المنصة الوطنية السحابية!", data: newJob });
 });
 
 // Submit application for a job (Runs matching & evaluates practical scenario using Gemini)
 app.post("/api/jobs/:id/apply", upload.none(), async (req, res) => {
-  const jobId = req.params.id;
-  const { candidate_name, candidate_email, resume_text, scenario_answer } = req.body;
-
-  if (!candidate_name || !resume_text || !scenario_answer) {
-    return res.status(400).json({ success: false, message: "يرجى توفير الاسم الكامل، محتوى السيرة الذاتية، وإجابتك التفصيلية للسيناريو العملي المطروح." });
-  }
-
-  const db = loadDb();
-  const job = db.jobs.find((j: any) => j.id === jobId);
-  
-  if (!job) {
-    return res.status(404).json({ success: false, message: "تعذر العثور على تفاصيل هذه الوطيفة الشاغرة." });
-  }
-
   try {
+    const jobId = req.params.id;
+    const { candidate_name, candidate_email, resume_text, scenario_answer } = req.body || {};
+
+    if (!candidate_name || !resume_text || !scenario_answer) {
+      return res.status(400).json({ success: false, message: "يرجى توفير الاسم الكامل، محتوى السيرة الذاتية، وإجابتك التفصيلية للسيناريو العملي المطروح." });
+    }
+
+    const db = loadDb();
+    const job = db.jobs.find((j: any) => j.id === jobId);
+    
+    if (!job) {
+      return res.status(404).json({ success: false, message: "تعذر العثور على تفاصيل هذه الوطيفة الشاغرة." });
+    }
+
     console.log(`Processing application for Candidate: ${candidate_name} for Job: ${job.title}`);
     
     // 1. Run dynamic resume matching
@@ -666,6 +699,29 @@ app.get("/api/companies/:id/applications", (req, res) => {
   mapped.sort((a: any, b: any) => b.overall_score - a.overall_score);
 
   res.json({ success: true, count: mapped.length, data: mapped });
+});
+
+// Error handling middleware for Multer and JSON parsing limits
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err instanceof multer.MulterError) {
+    console.error("Multer error caught:", err);
+    return res.status(400).json({
+      success: false,
+      message: `حجم الملف المرفوع يتجاوز الحد السحابي الأقصى المسموح به (150 ميجابايت). يرجى تقليص حجم السيرة الذاتية أو التأكد من سلامتها.`
+    });
+  }
+  if (err.status === 413 || err.type === "entity.too.large") {
+    console.error("Payload too large error caught:", err);
+    return res.status(413).json({
+      success: false,
+      message: "البيانات أو السيرة الذاتية المرسلة كبيرة جداً وتتجاوز السعة السحابية المسموحة. يرجى إزالة الصفحات غير الهامة وعرض النص الأساسي فقط."
+    });
+  }
+  console.error("Express App Error:", err);
+  res.status(500).json({ 
+    success: false, 
+    message: "حدث خطأ غير متوقع في الخادم أثناء معالجة طلبك: " + (err.message || err) 
+  });
 });
 
 // Vite middleware configuration for development vs. production

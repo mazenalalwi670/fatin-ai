@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Company } from "../types";
 import { Building2, Check, ArrowUpRight, Plus, MapPin, BadgeHelp, CheckCircle } from "lucide-react";
+import { SpotlightCard } from "./ui/spotlight-card";
 
 interface CompanyMatchmakerProps {
   userSkills: string[];
@@ -68,6 +69,13 @@ export default function CompanyMatchmaker({ userSkills, companies, onAddNewCompa
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
+      if (!res.ok) {
+        throw new Error(`تعذر حفظ الشركة: كود الحالة من السيرفر ${res.status}`);
+      }
+      const contentType = res.headers.get("content-type");
+      if (!contentType || !contentType.includes("application/json")) {
+        throw new Error("البيانات المستلمة من السيرفر ليست بصيغة JSON صالحة.");
+      }
       const data = await res.json();
       if (data.success) {
         onAddNewCompany(data.data);
@@ -79,9 +87,9 @@ export default function CompanyMatchmaker({ userSkills, companies, onAddNewCompa
         setFormSuccessMessage("تم تسجيل شركتك بنجاح! تم تحديث حساب المطابقة الفورية.");
         setTimeout(() => setFormSuccessMessage(""), 5000);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      alert("فشل التواصل مع الخادم لتسجيل الشركة.");
+      alert(err.message || "فشل التواصل مع الخادم لتسجيل الشركة.");
     }
   };
 
@@ -210,9 +218,10 @@ export default function CompanyMatchmaker({ userSkills, companies, onAddNewCompa
           const userSkillsLower = userSkills.map(s => s.toLowerCase().trim());
           
           return (
-            <div
+            <SpotlightCard
               key={company.id}
-              className="border border-slate-200 rounded-2xl p-4 bg-white hover:bg-slate-50/50 transition relative overflow-hidden"
+              className="border border-slate-200/90 rounded-3xl p-5 bg-white hover:shadow-md transition duration-350"
+              spotlightColor="rgba(99,102,241,0.08)"
             >
               {/* Score rating circle/indicator */}
               <div className="absolute left-4 top-4 flex flex-col items-center">
@@ -279,7 +288,7 @@ export default function CompanyMatchmaker({ userSkills, companies, onAddNewCompa
                   })}
                 </div>
               </div>
-            </div>
+            </SpotlightCard>
           );
         })}
       </div>
