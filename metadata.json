@@ -1,0 +1,6 @@
+{
+  "name": "Yemen Career Path AI",
+  "description": "منصة ذكاء اصطناعي احترافية للتوجيه المهني والأكاديمي في اليمن - AI-powered career and academic guidance platform tailored for the Yemeni market.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

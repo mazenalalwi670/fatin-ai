@@ -1,0 +1,60 @@
+{
+  "companies": [
+    {
+      "id": "c169-42b3-aee3-125674001",
+      "name": "يمن موبايل (Yemen Mobile)",
+      "industry": "الاتصالات وتكنولوجيا المعلومات",
+      "location": "صنعاء (Sana'a)",
+      "is_verified": true,
+      "description": "الشركة الرائدة في مجال تقديم خدمات الهاتف النقال والإنترنت بنظام CDMA و LTE في اليمن. تركز على توسيع خدمات التغطية والابتكار الرقمي السريع وتوظيف الكفاءات البرمجية والشبكية الوطنية.",
+      "required_skills": ["Linux", "Docker", "Databases", "Python", "Networking", "Kubernetes", "Cybersecurity", "TypeScript"]
+    },
+    {
+      "id": "c169-42b3-aee3-125674002",
+      "name": "بنك الكريمي للتمويل الأصغر الإسلامي",
+      "industry": "الخدمات المالية والمصرفية (Fintech)",
+      "location": "تعز / صنعاء / عدن (Taiz/Sana'a/Aden)",
+      "is_verified": true,
+      "description": "أكبر مؤسسة مالية ومصرفية رائدة في تقديم الخدمات المالية المتكاملة في جميع محافظات اليمن. يدعم البنك الابتكار في الخدمات المصرفية عبر الموبايل (الكريمي جوال) والأنظمة السحابية والسيبرانية الآمنة.",
+      "required_skills": ["React/Next.js", "Java", "SQL Server", "API Integration", "Mobile Apps", "UI/UX Design", "REST APIs", "Cybersecurity"]
+    },
+    {
+      "id": "c169-42b3-aee3-125674003",
+      "name": "يمن سوفت (YemenSoft)",
+      "industry": "تطوير البرمجيات والأنظمة الإدارية",
+      "location": "صنعاء / تعز / عدن / حضرموت",
+      "is_verified": true,
+      "description": "من الرواد في تطوير أنظمة إدارة الموارد (ERP) والحلول المالية والإدارية للشركات في اليمن والشرق الأوسط. أنظمتهم مثل (المتكامل) و(الأونكس) تدير آلاف الشركات المحلية.",
+      "required_skills": ["C#/.NET", "Oracle DB", "SQL", "ERP Systems", "React", "Node.js", "QA Testing", "Systems Analysis"]
+    },
+    {
+      "id": "c169-42b3-aee3-125674004",
+      "name": "منظمة هاد اليمنية الدولية (HAD Yemen)",
+      "industry": "المنظمات غير الحكومية (NGOs)",
+      "location": "صنعاء / عدن (Sana'a/Aden)",
+      "is_verified": true,
+      "description": "منظمة غير ربحية دولية تعمل في اليمن لتقديم خدمات الإغاثة والتنمية والتعليم والدعم الطبي وتعتمد على تكنولوجيا تحليل البيانات والتقارير لمجتمعات الدعم الإنساني.",
+      "required_skills": ["Data Analysis", "Excel (VBA)", "Power BI", "Information Management", "Technical Writing", "Project Management", "English"]
+    },
+    {
+      "id": "c169-42b3-aee3-125674005",
+      "name": "سبأفون (SabaFone)",
+      "industry": "الاتصالات والخدمات الرقمية",
+      "location": "عدن / صنعاء (Aden/Sana'a)",
+      "is_verified": true,
+      "description": "شركة الاتصالات اللاسلكية العريقة التي تقدم خدمات نقل البيانات والصوت عالية السرعة وتستثمر بكثافة في الانتقال إلى الجيل الخامس وترقية شبكاتها السحابية.",
+      "required_skills": ["C++", "Oracle", "Python", "Data Engineering", "Cloud Computing", "AI", "Mobile Development", "Analytical Skills"]
+    },
+    {
+      "id": "c169-42b3-aee3-125674006",
+      "name": "تكامل للحلول والتعليم الإلكتروني (Takamul QA)",
+      "industry": "أكاديميات التدريب وريادة الأعمال الرقمية",
+      "location": "حضرموت - المكلا (Mukalla)",
+      "is_verified": true,
+      "description": "مركز رائد لتقديم المهارات التقنية والتعليم الذاتي وتأهيل المبرمجين والشباب لسوق العمل الحر والمحلي وتسهيل الاستشارات الأكاديمية والمهنية للمؤسسات التعليمية المنتقاة.",
+      "required_skills": ["Next.js", "Full Stack Development", "Git", "Instructional Design", "Business Analysis", "Communication", "English"]
+    }
+  ],
+  "learning_paths": [],
+  "resumes": []
+}
