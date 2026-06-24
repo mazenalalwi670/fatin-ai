@@ -189,11 +189,22 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
       });
 
       if (!response.ok) {
-        throw new Error(`مشكلة في الاتصال بخادم الذكاء الاصطناعي: كود الحالة ${response.status}`);
+        let errorMsg = `مشكلة في الاتصال بخادم الذكاء الاصطناعي: كود الحالة ${response.status}`;
+        try {
+          const errText = await response.text();
+          if (errText && errText.trim()) {
+            errorMsg += ` - التفاصيل: ${errText.slice(0, 200)}`;
+          }
+        } catch (_) {}
+        throw new Error(errorMsg);
       }
       const contentType = response.headers.get("content-type");
       if (!contentType || !contentType.includes("application/json")) {
-        throw new Error("البيانات المستلمة من الذكاء الاصطناعي ليست بصيغة JSON صالحة.");
+        let rawResponseText = "";
+        try {
+          rawResponseText = await response.text();
+        } catch (_) {}
+        throw new Error(`البيانات المستلمة من الذكاء الاصطناعي ليست بصيغة JSON صالحة. الحالة: ${response.status}. الرد: ${rawResponseText.slice(0, 150)}`);
       }
 
       const resData = await response.json();
@@ -232,7 +243,7 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
 
       setIsLoading(true);
       setErrorMessage("");
-      setUploadProgress("جاري قراءة واستخراج النصوص من ملف الـ PDF عبر الخادم المحلي...");
+      setUploadProgress("جاري قراءة واستخراج النصوص من ملف السيرة الذاتية عبر الخادم المحلي...");
 
       try {
         const formData = new FormData();
@@ -245,11 +256,22 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
         });
 
         if (!uploadRes.ok) {
-          throw new Error(`فشل رفع السيرة الذاتية: كود الحالة ${uploadRes.status}`);
+          let errorMsg = `فشل رفع السيرة الذاتية: كود الحالة ${uploadRes.status}`;
+          try {
+            const errText = await uploadRes.text();
+            if (errText && errText.trim()) {
+              errorMsg += ` - التفاصيل: ${errText.slice(0, 200)}`;
+            }
+          } catch (_) {}
+          throw new Error(errorMsg);
         }
         const contentTp = uploadRes.headers.get("content-type");
         if (!contentTp || !contentTp.includes("application/json")) {
-          throw new Error("الرد من خادم الرفع ليس بصيغة JSON صالحة.");
+          let rawResponseText = "";
+          try {
+            rawResponseText = await uploadRes.text();
+          } catch (_) {}
+          throw new Error(`الرد من خادم الرفع ليس بصيغة JSON صالحة. الحالة: ${uploadRes.status}. التفاصيل: ${rawResponseText.slice(0, 150)}`);
         }
 
         const uploadData = await uploadRes.json();
@@ -257,7 +279,7 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
           throw new Error(uploadData.message || "فشلت عملية استخراج النصوص.");
         }
 
-        setUploadProgress("تم قراءة الـ PDF بنجاح! جاري إرسال النص للذكاء الاصطناعي لإجراء التقييم التفاعلي...");
+        setUploadProgress("تم قراءة الملف بنجاح! جاري إرسال النص للذكاء الاصطناعي لإجراء التقييم التفاعلي...");
         triggerAnalyze(uploadData.rawText);
 
       } catch (err: any) {
@@ -402,7 +424,7 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
                 type="file"
                 ref={fileInputRef}
                 onChange={handleFileChange}
-                accept=".pdf,.txt,.md"
+                accept=".pdf,.txt,.md,.png,.jpg,.jpeg,.webp"
                 className="hidden"
               />
               {selectedFile ? (
@@ -431,10 +453,10 @@ export default function ResumeUploader({ onAnalysisComplete, isLoading, setIsLoa
                     <Upload className="h-8 w-8 stroke-[1.5]" />
                   </div>
                   <p className="text-sm font-black text-slate-900 tracking-tight">
-                    اسحب وأسقط ملف الـ PDF أو ملف نصي (TXT) هنا، أو انقر للتصفح المحلي
+                    اسحب وأسقط ملف السيرة الذاتية (PDF, TXT, PNG, JPG, WEBP) هنا، أو انقر للتصفح المحلي
                   </p>
                   <p className="text-[11px] text-slate-500 font-medium max-w-sm mx-auto">
-                    يدعم التقرير استخراج النصوص تلقائياً من ملفات الـ PDF أو قراءة ملفات النصوص (TXT) محلياً لإجراء التقييم المباشر.
+                    يدعم الاستخراج والتعرف الضوئي التلقائي (OCR) للسير الذاتية والمستندات الممسوحة ضوئياً الكبرى بفضل الذكاء الاصطناعي بدقة تامة.
                   </p>
                 </div>
               )}

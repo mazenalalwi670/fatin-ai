@@ -182,17 +182,70 @@ app.post("/api/upload-resume", upload.single("resume"), async (req: express.Requ
     } else {
       console.log("Parsing as PDF file...");
       try {
-        const pdfData = await pdfParse(fileBuffer);
-        rawText = pdfData.text || "";
+        const isActualPdf = fileBuffer.slice(0, 4).toString("ascii") === "%PDF";
+        if (isActualPdf) {
+          const pdfData = await pdfParse(fileBuffer);
+          rawText = pdfData.text || "";
+        } else {
+          console.log("File is not a standard PDF or signature is offset, skipping pdf-parse.");
+        }
       } catch (pdfError: any) {
-        console.warn("pdf-parse failed, attempting UTF-8 text recovery fallback:", pdfError);
-        // Fallback: try decoding as plain text if it lacks binary headers
+        console.warn("Standard pdf-parse failed, will fallback to Gemini smart extraction:", pdfError);
+      }
+
+      // If standard parsing failed or returned very little text (i.e. scanned PDF, image, or Arabic encoding issue),
+      // we utilize Gemini's powerful multimodal engine to extract the text content directly!
+      if (!rawText || rawText.trim().length < 50) {
+        console.log("Attempting Smart AI Text Extraction from document/PDF via Gemini...");
+        try {
+          const ai = getGeminiClient();
+          if (ai) {
+            const originalName = req.file.originalname.toLowerCase();
+            let geminiMime = req.file.mimetype;
+            
+            if (originalName.endsWith(".pdf")) {
+              geminiMime = "application/pdf";
+            } else if (originalName.endsWith(".png")) {
+              geminiMime = "image/png";
+            } else if (originalName.endsWith(".jpg") || originalName.endsWith(".jpeg")) {
+              geminiMime = "image/jpeg";
+            } else if (originalName.endsWith(".webp")) {
+              geminiMime = "image/webp";
+            } else {
+              geminiMime = "application/pdf"; // Default doc handler in Gemini
+            }
+
+            const base64Data = fileBuffer.toString("base64");
+            const geminiRes = await ai.models.generateContent({
+              model: "gemini-3.5-flash",
+              contents: [
+                {
+                  inlineData: {
+                    data: base64Data,
+                    mimeType: geminiMime
+                  }
+                },
+                "أنت خبير في استخراج النصوص والبيانات والتعرف الضوعي على الحروف (OCR) للسير الذاتية في اليمن وسوق العمل الدولي. يرجى قراءة الملف المرفق واستخراج كافة النصوص، المهارات، الخبرات العملية، والمؤهلات التعليمية الواردة فيه بدقة فائقة وبشكل كامل. لا تضف أي تعليقات أو شروحات إضافية أو تغليف بالماركداون (Markdown) - أرجع النص الصافي الأصلي المستخرج من السيرة الذاتية فحسب."
+              ]
+            });
+
+            if (geminiRes && geminiRes.text) {
+              rawText = geminiRes.text;
+              console.log(`Smart AI extraction was successful! Extracted ${rawText.length} characters.`);
+            }
+          }
+        } catch (geminiError: any) {
+          console.error("Smart AI extraction also failed:", geminiError);
+        }
+      }
+
+      // Fallback text recovery if still empty
+      if (!rawText || rawText.trim().length < 10) {
+        console.log("Trying plain text recovery fallback...");
         const textAttempt = fileBuffer.toString("utf-8");
-        const isBinary = /[\x00-\x08\x0E-\x1F]/.test(textAttempt.slice(0, 1000));
+        const isBinary = /[\x00-\x08\x0E-\x1F]/.test(textAttempt.slice(0, 500));
         if (!isBinary && textAttempt.trim().length > 10) {
           rawText = textAttempt;
-        } else {
-          throw new Error("تنسيق الملف غير مدعوم أو أن ملف الـ PDF ممسوح كصورة ممسوحة ضوئياً. يرجى رفع ملف يحتوي على نصوص قابلة للقراءة أو ملف نصي (TXT).");
         }
       }
     }
@@ -200,7 +253,7 @@ app.post("/api/upload-resume", upload.single("resume"), async (req: express.Requ
     if (!rawText.trim()) {
       return res.status(400).json({ 
         success: false, 
-        message: "تم رفع الملف ولكن تعذر استخراج النص. قد يكون الملف ممسوحاً ضوئياً (صورة) أو غير صالح." 
+        message: "تم رفع الملف بنجاح ولكن تعذر استخراج أي نصوص صالحة منه. قد تكون السيرة الذاتية عبارة عن صورة ممسوحة ضوئياً (Scanned Document). يرجى نسخ نصوص السيرة الذاتية يدوياً واستخدام 'وضع اللصق السريع' لإجراء التقييم فوراً وبدون قيود." 
       });
     }
 
